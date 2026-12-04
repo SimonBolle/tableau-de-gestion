@@ -251,6 +251,7 @@
   .ev-summary{display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; background:var(--paper); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px;}
   .ev-summary .stat .val{font-size:17px;}
   .ev-summary .ev-neg-box{grid-column:-2/-1; grid-row:1; background:#FFF8E1; border:1px solid #E8C96A; border-radius:8px; padding:6px 10px;}
+  .ev-summary .ev-neg-total{grid-row:2;}
   .ev-summary .ev-neg-box input{width:100%; font-family:'IBM Plex Mono',monospace; font-size:17px; font-weight:700; border:none; background:transparent; padding:0; outline:none;}
   .ev-summary .ev-neg{grid-column:1/-1; border-top:1px dashed var(--line); padding-top:10px; display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px;}
   .ev-table tr.ev-sub td{background:#F0EDE4; font-weight:600; font-size:12.5px; border-bottom:2px solid var(--line);}
@@ -796,7 +797,7 @@
         <div class="field"><label>TVA %</label><input type="number" id="evTva" step="0.1"></div>
       </div>
 
-      <div class="ev-summary"><div id="evSummary" style="display:contents"></div><div class="stat ev-neg-box"><input type="number" id="evPrixNegocie" step="0.5" placeholder="—"><span class="lab">Prix négocié / pers. TTC</span></div></div>
+      <div class="ev-summary"><div id="evSummary" style="display:contents"></div><div class="stat ev-neg-box"><input type="number" id="evPrixNegocie" step="0.5" placeholder="—"><span class="lab">Prix négocié / pers. TTC</span></div><div class="stat ev-neg-box ev-neg-total"><input type="number" id="evPrixNegocieTotal" step="1" placeholder="—"><span class="lab">Prix négocié total TTC</span></div></div>
 
       <h3 class="ev-h3">Plats et boissons</h3>
       <p class="hint" style="margin-bottom:8px;">Tape le nom d'une recette ou d'un vin de la base : le coût se met à jour tout seul. Tu peux aussi saisir une ligne libre (menu, open bar, cocktail…) avec son coût et son prix.</p>
@@ -3351,7 +3352,7 @@ function openEventEditor(existing){
   const set = (id,v)=>{ document.getElementById(id).value = (v==null?'':v); };
   set('evNom', currentEvent.nom); set('evClient', currentEvent.client); set('evDate', currentEvent.date);
   set('evNb', currentEvent.nbInvites); set('evTva', currentEvent.tva); set('evTauxFacture', currentEvent.tauxFactureTTC);
-  set('evCharges', currentEvent.charges); set('evPrixNegocie', currentEvent.prixNegocieTTC); set('evNotes', currentEvent.notes);
+  set('evCharges', currentEvent.charges); set('evPrixNegocie', currentEvent.prixNegocieTTC); set('evNotes', currentEvent.notes); evSyncNegTotal();
   refreshEventDatalist();
   renderEventLines(); renderEventStaff(); renderEventSummary();
   evSnapshot = JSON.stringify(currentEvent);
@@ -3561,7 +3562,14 @@ function renderEventSummary(){
   document.getElementById('evSummary').innerHTML = html;
 }
 function evRefreshAll(){ renderEventLines(); renderEventStaff(); renderEventSummary(); }
+function evSyncNegTotal(){
+  // Affiche le total négocié = prix / pers. × invités (sauf pendant la saisie du total)
+  const t = document.getElementById('evPrixNegocieTotal'); if(!t || !currentEvent || document.activeElement===t) return;
+  const pp = evNum(currentEvent.prixNegocieTTC), nb = evNum(currentEvent.nbInvites);
+  t.value = (pp>0 && nb>0) ? (Math.round(pp*nb*100)/100) : '';
+}
 function evRefreshComputed(){
+  evSyncNegTotal();
   // Met à jour les cellules calculées sans reconstruire les champs en cours de saisie
   renderEventSummary();
   const setK = (tr,k,txt,warn)=>{ const td = tr.querySelector('td[data-k="'+k+'"]'); if(td){ td.textContent = txt; if(warn!==undefined) td.classList.toggle('ev-warn', !!warn); } };
@@ -3596,6 +3604,13 @@ function evRefreshComputed(){
     if(key==='nbInvites' || key==='tva') evRefreshComputed();
     else if(key==='tauxFactureTTC' || key==='charges' || key==='prixNegocieTTC') evRefreshComputed();
   });
+});
+document.getElementById('evPrixNegocieTotal').addEventListener('input', (e)=>{
+  if(!currentEvent) return;
+  const tot = evNum(e.target.value), nb = evNum(currentEvent.nbInvites);
+  currentEvent.prixNegocieTTC = (tot>0 && nb>0) ? String(Math.round(tot/nb*100)/100) : '';
+  document.getElementById('evPrixNegocie').value = currentEvent.prixNegocieTTC;
+  evRefreshComputed();
 });
 // Lignes
 ['evLinesBody','evMatBody'].forEach(bid=> document.getElementById(bid).addEventListener('input', (e)=>{
@@ -3825,7 +3840,7 @@ function openEventEditorFromDraft(){
   document.getElementById('eventEditorTitle').textContent = currentEvent.nom || 'Nouvel event';
   set('evNom', currentEvent.nom); set('evClient', currentEvent.client); set('evDate', currentEvent.date);
   set('evNb', currentEvent.nbInvites); set('evTva', currentEvent.tva); set('evTauxFacture', currentEvent.tauxFactureTTC);
-  set('evCharges', currentEvent.charges); set('evPrixNegocie', currentEvent.prixNegocieTTC); set('evNotes', currentEvent.notes);
+  set('evCharges', currentEvent.charges); set('evPrixNegocie', currentEvent.prixNegocieTTC); set('evNotes', currentEvent.notes); evSyncNegTotal();
   evRefreshAll();
 }
 document.getElementById('btnEventPrint').addEventListener('click', ()=>{
