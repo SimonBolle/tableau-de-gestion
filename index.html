@@ -3294,9 +3294,10 @@ function computeEvent(ev){
   const res = {cats, cost, ttc, ht, marge: ht - cost, margePct: ht>0 ? (ht-cost)/ht*100 : 0,
     costPct: ht>0 ? cost/ht*100 : 0, parPers: nb>0 ? ttc/nb : 0, platsParPers: nb>0 ? platsCuisine/nb : 0,
     heures, missing, nb, neg:null};
-  const pn = evNum(ev.prixNegocieTTC);
+  const pnTot = evNum(ev.prixNegocieTotalTTC);
+  const pn = pnTot>0 && nb>0 ? pnTot/nb : evNum(ev.prixNegocieTTC);
   if(pn>0 && nb>0){
-    const nTtc = pn*nb, nHt = nTtc/k;
+    const nTtc = pnTot>0 ? pnTot : pn*nb, nHt = nTtc/k;
     res.neg = {ttc:nTtc, ht:nHt, rabaisPct: ttc>0 ? (1 - nTtc/ttc)*100 : 0, marge: nHt - cost, margePct: nHt>0 ? (nHt-cost)/nHt*100 : 0};
   }
   return res;
@@ -3565,8 +3566,9 @@ function evRefreshAll(){ renderEventLines(); renderEventStaff(); renderEventSumm
 function evSyncNegTotal(){
   // Affiche le total négocié = prix / pers. × invités (sauf pendant la saisie du total)
   const t = document.getElementById('evPrixNegocieTotal'); if(!t || !currentEvent || document.activeElement===t) return;
+  const tot = evNum(currentEvent.prixNegocieTotalTTC);
   const pp = evNum(currentEvent.prixNegocieTTC), nb = evNum(currentEvent.nbInvites);
-  t.value = (pp>0 && nb>0) ? (Math.round(pp*nb*100)/100) : '';
+  t.value = tot>0 ? tot : ((pp>0 && nb>0) ? (Math.round(pp*nb*100)/100) : '');
 }
 function evRefreshComputed(){
   evSyncNegTotal();
@@ -3601,6 +3603,11 @@ function evRefreshComputed(){
   document.getElementById(id).addEventListener('input', (e)=>{
     if(!currentEvent) return;
     currentEvent[key] = e.target.value;
+    if(key==='prixNegocieTTC') currentEvent.prixNegocieTotalTTC = '';
+    if(key==='nbInvites'){
+      const tot = evNum(currentEvent.prixNegocieTotalTTC), nb = evNum(currentEvent.nbInvites);
+      if(tot>0 && nb>0){ currentEvent.prixNegocieTTC = String(Math.round(tot/nb*100)/100); document.getElementById('evPrixNegocie').value = currentEvent.prixNegocieTTC; }
+    }
     if(key==='nbInvites' || key==='tva') evRefreshComputed();
     else if(key==='tauxFactureTTC' || key==='charges' || key==='prixNegocieTTC') evRefreshComputed();
   });
@@ -3608,6 +3615,7 @@ function evRefreshComputed(){
 document.getElementById('evPrixNegocieTotal').addEventListener('input', (e)=>{
   if(!currentEvent) return;
   const tot = evNum(e.target.value), nb = evNum(currentEvent.nbInvites);
+  currentEvent.prixNegocieTotalTTC = tot>0 ? String(tot) : '';
   currentEvent.prixNegocieTTC = (tot>0 && nb>0) ? String(Math.round(tot/nb*100)/100) : '';
   document.getElementById('evPrixNegocie').value = currentEvent.prixNegocieTTC;
   evRefreshComputed();
