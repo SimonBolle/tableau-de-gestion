@@ -3117,6 +3117,30 @@ function initConnectionBadge(){
   });
 }
 
+// One-shot data patches (idempotent): applied once when the space is opened.
+async function oneShotPatches(spaceId){
+  if(spaceId !== 'cafe-amitie') return;
+  const RID = 'recipe_cdla_tartare_gambero';
+  if(!Array.isArray(recipes) || !Array.isArray(products) || recipes.length === 0) return;
+  if(recipes.some(r => r.id === RID)) return;
+  await firebaseDb.ref(spaceKey('backups/2026-12-05_tartare_gambero')).set({recipes: JSON.stringify(recipes), products: JSON.stringify(products)});
+  const find = re => products.find(p => re.test(p.produit || ''));
+  let gam = products.find(p => p.id === 'prod_cdla_gambero_rosso');
+  if(!gam){ gam = {id:'prod_cdla_gambero_rosso', fournisseur:'Ultra Marine', produit:'Gambero rosso (Ultra Marine)', prixUnitHT:72, conditionnement:'Kilo', uniteBase:'g', qteCond:1000, perte:40}; products.push(gam); }
+  let oil = products.find(p => /moga/i.test(p.fournisseur || '') && /olive/i.test(p.produit || ''));
+  if(!oil){ oil = {id:'prod_cdla_huile_olive_moga', fournisseur:'MOGA', produit:"huile d'olive Turque Marmarabirlik 5L", prixUnitHT:82.5, conditionnement:'bidon', uniteBase:'g', qteCond:5000, perte:''}; products.push(oil); }
+  const esp = find(/espelette.*ederki/i) || find(/espelette/i);
+  const mal = find(/^sel de maldon/i) || find(/maldon/i);
+  const ing = (n, p, q, nomDef) => ({id:'ing_tg_'+n, nom: p ? p.produit : nomDef, produitId: p ? p.id : null, qteBrute:q, perte:''});
+  recipes.push({id:RID, nom:'Tartare de gambero rosso', date:'2026-12-05', portions:1, prixVenteTTC:0, tva:'8.1',
+    notes:'Gambero rosso 40 g avec 40 % de perte (Ultra Marine, prix 72.–/kg à confirmer avec la facture). Prix de vente à compléter.',
+    poidsTotalG:'', isAnnexe:false, annexeUnit:'g',
+    ingredients:[ing(1,gam,40,'Gambero rosso'), ing(2,oil,5,"Huile d'olive Moga"), ing(3,esp,0.5,"Piment d'Espelette"), ing(4,mal,0.5,'Sel Maldon')]});
+  await saveProducts();
+  await saveRecipes();
+  console.log('Patch appliqué : Tartare de gambero rosso');
+}
+
 async function enterSpace(spaceId){
   currentSpaceId = spaceId;
   currentRecipeCategory = 'Toutes';
@@ -3133,6 +3157,7 @@ async function enterSpace(spaceId){
   await authReady;
   await migrateLegacyRootIfNeeded(spaceId);
   await loadData();
+  try{ await oneShotPatches(spaceId); }catch(e){ console.warn('Patch non appliqué', e); }
   attachRealtimeListeners();
   attachEventsListener();
   dailyBackup();
