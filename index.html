@@ -3306,6 +3306,8 @@ function computeEvent(ev){
     if(c==='Cuisine') platsCuisine += n;
     if(info.missing && n>0) missing++;
   });
+  const negCui = evNum(ev.prixNegocieCuisineTTC);
+  if(negCui>0){ cats.Cuisine.ttcCarte = cats.Cuisine.ttc; cats.Cuisine.ttc = negCui; }
   let heures = 0;
   (ev.staff||[]).forEach(s=>{
     const h = evStaffHours(s);
@@ -3456,6 +3458,25 @@ function evSubCalc(cat){
   currentEvent.lignes.filter(l=>evCatOf(l)===cat).forEach(l=>{ const c=evLineCalc(l); n+=c.n; cost+=c.costTot; ttc+=c.ttcTot; ht+=c.htTot; });
   return {n, cost, ttc, marge: ht-cost, pct: evPctTxt(cost, ht)};
 }
+function evNegCuisineCalc(){
+  const v = evNum(currentEvent.prixNegocieCuisineTTC);
+  if(!(v>0)) return null;
+  const st = evSubCalc('Cuisine'); const k = 1 + evNum(currentEvent.tva)/100; const ht = v/k;
+  const diff = st.ttc>0 ? (1 - v/st.ttc)*100 : 0;
+  return {ttc:v, marge: ht - st.cost, pct: evPctTxt(st.cost, ht),
+    lab: st.ttc>0 ? (diff>=0 ? 'rabais ' : 'supplément ') + Math.abs(diff).toFixed(1) + ' %' : ''};
+}
+function evNegCuisineRow(){
+  const c = evNegCuisineCalc();
+  return '<tr class="ev-sub ev-neg-cui" data-negcui="1">'
+    + '<td colspan="4">Prix négocié cuisine (total TTC) <span data-k="lab" style="text-transform:none; letter-spacing:0; font-weight:400;">'+(c?c.lab:'')+'</span></td>'
+    + '<td></td>'
+    + '<td class="ro ev-pp" data-k="pp">'+(c?evPpTxt(c.ttc):'')+'</td>'
+    + '<td></td>'
+    + '<td><input type="text" inputmode="decimal" data-f="negCuisine" value="'+escapeHtml(currentEvent.prixNegocieCuisineTTC||'')+'" placeholder="—" title="Prix négocié pour toute la partie cuisine, TTC. Remplace le sous-total cuisine dans les totaux."></td>'
+    + '<td class="ro'+(c&&c.marge<0?' ev-warn':'')+'" data-k="marge">'+(c?money(c.marge):'')+'</td>'
+    + '<td class="ro" data-k="pct">'+(c?c.pct:'')+'</td><td></td></tr>';
+}
 function evPpTxt(ttc){ const nb = evNum(currentEvent.nbInvites); return (nb>0 && ttc) ? money(ttc/nb)+' /p' : ''; }
 function evCatOf(l){ return EVENT_CATS.includes(l.cat) ? l.cat : 'Autre'; }
 function renderEventLines(){
@@ -3503,6 +3524,7 @@ function renderEventSection(sec){
       + '<td class="ro" data-k="ttc">'+money(st.ttc)+'</td>'
       + '<td class="ro'+(st.marge<0?' ev-warn':'')+'" data-k="marge">'+money(st.marge)+'</td>'
       + '<td class="ro" data-k="pct">'+st.pct+'</td><td></td></tr>';
+    if(cat==='Cuisine') html += evNegCuisineRow();
   });
   body.innerHTML = html;
 }
@@ -3599,7 +3621,7 @@ function evRefreshComputed(){
   evSyncNegTotal();
   // Met à jour les cellules calculées sans reconstruire les champs en cours de saisie
   renderEventSummary();
-  const setK = (tr,k,txt,warn)=>{ const td = tr.querySelector('td[data-k="'+k+'"]'); if(td){ td.textContent = txt; if(warn!==undefined) td.classList.toggle('ev-warn', !!warn); } };
+  const setK = (tr,k,txt,warn)=>{ const td = tr.querySelector('[data-k="'+k+'"]'); if(td){ td.textContent = txt; if(warn!==undefined) td.classList.toggle('ev-warn', !!warn); } };
   document.querySelectorAll('#evLinesBody tr[data-id], #evMatBody tr[data-id]').forEach(tr=>{
     const l = currentEvent.lignes.find(x=>x.id===tr.dataset.id); if(!l) return;
     const c = evLineCalc(l);
@@ -3612,6 +3634,8 @@ function evRefreshComputed(){
     const st = evSubCalc(tr.dataset.sub);
     setK(tr,'n', st.n||''); setK(tr,'pp', evPpTxt(st.ttc)); setK(tr,'cost',money(st.cost)); setK(tr,'ttc',money(st.ttc)); setK(tr,'marge',money(st.marge), st.marge<0); setK(tr,'pct',st.pct);
   });
+  const ncTr = document.querySelector('#evLinesBody tr[data-negcui]');
+  if(ncTr){ const c = evNegCuisineCalc(); setK(ncTr,'lab', c?c.lab:''); setK(ncTr,'pp', c?evPpTxt(c.ttc):''); setK(ncTr,'marge', c?money(c.marge):'', c&&c.marge<0); setK(ncTr,'pct', c?c.pct:''); }
   document.querySelectorAll('#evStaffBody tr[data-id]').forEach(tr=>{
     const s = currentEvent.staff.find(x=>x.id===tr.dataset.id); if(!s) return;
     const c = evStaffCalc(s);
@@ -3646,6 +3670,12 @@ document.getElementById('evPrixNegocieTotal').addEventListener('input', (e)=>{
   evRefreshComputed();
 });
 // Lignes
+document.getElementById('evLinesBody').addEventListener('input', (e)=>{
+  if(e.target.dataset.f!=='negCuisine' || !currentEvent) return;
+  const v = evNum(e.target.value);
+  currentEvent.prixNegocieCuisineTTC = v>0 ? String(v) : '';
+  evRefreshComputed();
+});
 ['evLinesBody','evMatBody'].forEach(bid=> document.getElementById(bid).addEventListener('input', (e)=>{
   const tr = e.target.closest('tr'); const f = e.target.dataset.f; if(!tr || !f || !currentEvent) return;
   const l = currentEvent.lignes.find(x=>x.id===tr.dataset.id); if(!l) return;
